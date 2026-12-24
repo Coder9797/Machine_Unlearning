@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -95,10 +96,24 @@ def _posterior_distance(
     return mean_sorted_posterior_l2(forget_features, reference_features)
 
 
-def run_phase6(config: Config | None = None) -> dict:
+def run_phase6(
+    config: Config | None = None,
+    *,
+    alpha: float | None = None,
+    generator_path: Path | None = None,
+    critic_path: Path | None = None,
+    job_name: str = "phase6_wgan_gp_unlearning",
+    write_canonical_summary: bool = True,
+    history_path: Path | None = None,
+    config_path: Path | None = None,
+    log_prefix: str = "phase6_unlearn",
+) -> dict:
     config = config or load_config()
     set_seed(config.seed)
     device = pick_device(config.device)
+    alpha = config.unlearn_alpha if alpha is None else float(alpha)
+    generator_path = Path(generator_path or (config.checkpoints_dir / "unlearned_G.pt"))
+    critic_path = Path(critic_path or (config.checkpoints_dir / "unlearn_critic.pt"))
 
     init_ckpt = config.checkpoints_dir / "M_init.pt"
     attack_ckpt = config.checkpoints_dir / "mia_attack.pt"
@@ -213,7 +228,7 @@ def run_phase6(config: Config | None = None) -> dict:
             loss_adv = -critic(p_forget).mean()
             retain_logits = generator(x_r)
             loss_retain = ce_loss(retain_logits, y_r)
-            loss_g = config.unlearn_alpha * loss_adv + (1.0 - config.unlearn_alpha) * loss_retain
+            loss_g = alpha * loss_adv + (1.0 - alpha) * loss_retain
             loss_g.backward()
             opt_g.step()
             set_requires_grad(critic, True)
@@ -246,7 +261,7 @@ def run_phase6(config: Config | None = None) -> dict:
             }
         )
         print(
-            f"phase6_unlearn epoch {epoch:02d}/{UNLEARN_EPOCHS} "
+            f"{log_prefix} epoch {epoch:02d}/{UNLEARN_EPOCHS} "
             f"d_loss={history[-1]['critic_loss']:.4f} "
             f"gp={history[-1]['gradient_penalty']:.4f} "
             f"adv={history[-1]['generator_adv_loss']:.4f} "
@@ -267,8 +282,6 @@ def run_phase6(config: Config | None = None) -> dict:
     unlearned_test = evaluate_accuracy(
         generator, test_images, test.labels, device, batch_size=config.batch_size
     )
-    generator_path = config.checkpoints_dir / "unlearned_G.pt"
-    critic_path = config.checkpoints_dir / "unlearn_critic.pt"
     save_checkpoint(generator, generator_path)
     save_checkpoint(critic, critic_path)
 
@@ -283,7 +296,7 @@ def run_phase6(config: Config | None = None) -> dict:
 
     distance_decreased = bool(distance_after < distance_before)
     timing = make_timing_record(
-        job_name="phase6_wgan_gp_unlearning",
+        job_name=job_name,
         device=str(device),
         hardware_name=hardware_name(device),
         start_timestamp=start_timestamp,
@@ -301,7 +314,7 @@ def run_phase6(config: Config | None = None) -> dict:
     upsert_timing_log(config.metrics_dir / "timing_log.json", timing)
 
     config_record = {
-        "alpha": config.unlearn_alpha,
+        "alpha": alpha,
         "gradient_penalty_lambda": config.wgan_lambda,
         "n_critic": config.wgan_n_critic,
         "epochs": UNLEARN_EPOCHS,
@@ -324,8 +337,8 @@ def run_phase6(config: Config | None = None) -> dict:
         "normalization": "Phase 4 D_t_train stats",
         "mia_holdout_used_for_training": False,
     }
-    config_path = config.metrics_dir / "phase6_unlearn_config.json"
-    history_path = config.metrics_dir / "phase6_unlearn_history.json"
+    config_path = Path(config_path or (config.metrics_dir / "phase6_unlearn_config.json"))
+    history_path = Path(history_path or (config.metrics_dir / "phase6_unlearn_history.json"))
     metrics_path = config.metrics_dir / "phase6_unlearning.json"
     config_path.write_text(json.dumps(config_record, indent=2) + "\n")
     history_path.write_text(json.dumps(history, indent=2) + "\n")
@@ -368,9 +381,13 @@ def run_phase6(config: Config | None = None) -> dict:
         "history_path": str(history_path),
         "unlearn_split_path": str(config.unlearn_split_path),
         "phase7_started": False,
+        "alpha": alpha,
     }
-    metrics_path.write_text(json.dumps(summary, indent=2) + "\n")
-    summary["summary_path"] = str(metrics_path)
+    if write_canonical_summary:
+        metrics_path.write_text(json.dumps(summary, indent=2) + "\n")
+        summary["summary_path"] = str(metrics_path)
+    else:
+        summary["summary_path"] = str(history_path)
     return summary
 
 

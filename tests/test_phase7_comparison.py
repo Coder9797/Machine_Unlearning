@@ -78,6 +78,5 @@ def test_results_note_and_figures_saved(config, summary):
     assert (config.metrics_dir / "phase7_comparison.json").exists()
 
 
-def test_phase8_was_not_started(config, summary):
+def test_phase7_summary_records_phase8_not_started_during_phase7(summary):
     assert summary["phase8_started"] is False
-    assert not (config.metrics_dir / "phase8_alpha_sweep.json").exists()
