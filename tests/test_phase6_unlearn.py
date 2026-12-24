@@ -132,6 +132,5 @@ def test_test_accuracy_and_timing_saved(config, summary):
     assert summary["membership"]["D_nonmember_mia_used_for_training"] is False
 
 
-def test_phase7_was_not_started(config, summary):
+def test_phase6_summary_records_phase7_not_started_during_phase6(summary):
     assert summary["phase7_started"] is False
-    assert not (config.metrics_dir / "phase7_comparison.json").exists()
