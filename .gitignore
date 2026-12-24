@@ -1,0 +1,29 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Secrets and local config
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Project artifacts and large binaries
+artifacts/
+*.pt
+*.npz
+train.zip
+test.zip
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
