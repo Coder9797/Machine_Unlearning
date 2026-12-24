@@ -5,6 +5,7 @@ env/
 
 # Secrets and local config
 .env
+spec.md
 
 # Python
 __pycache__/

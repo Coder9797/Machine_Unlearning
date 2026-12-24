@@ -53,5 +53,4 @@ Place the official CIFAR-100 Python batches at `train.zip` and `test.zip`.
 
 - `src/machine_unlearning/` — data loading, training, attack, and unlearning
 - `tests/` — phase checks
-- `spec.md` — locked experiment plan
 - `artifacts/` — local splits, checkpoints, metrics, and figures (not committed)
