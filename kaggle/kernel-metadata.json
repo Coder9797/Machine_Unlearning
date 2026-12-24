@@ -1,0 +1,17 @@
+{
+  "id": "adi271/machine-unlearning-phase4",
+  "title": "machine-unlearning-phase4",
+  "code_file": "phase4_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": [
+    "adi271/machine-unlearning-cifar100"
+  ],
+  "kernel_sources": [],
+  "competition_sources": []
+}

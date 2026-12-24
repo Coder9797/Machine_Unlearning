@@ -1,0 +1,192 @@
+"""Design A train-set splits. Official test data is not used here."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from machine_unlearning.config import Config
+
+
+SPLIT_KEYS = ("D_t", "D_shadow", "D_in", "D_out", "D_f", "D_r")
+VAL_SPLIT_KEYS = (
+    "D_t_train",
+    "D_t_val",
+    "D_in_train",
+    "D_in_val",
+    "D_r_train",
+    "D_r_val",
+)
+VAL_FRACTION = 0.10
+
+
+def create_design_a_indices(n_train: int, config: Config) -> dict[str, np.ndarray]:
+    if n_train != config.target_train_size + config.shadow_pool_size:
+        raise ValueError(
+            f"Train size {n_train} must equal "
+            f"{config.target_train_size + config.shadow_pool_size}"
+        )
+    if config.shadow_train_size + config.shadow_out_size != config.shadow_pool_size:
+        raise ValueError("Shadow train/out sizes must sum to the shadow pool size")
+    if config.forget_size >= config.target_train_size:
+        raise ValueError("Forget set must be smaller than the target training set")
+
+    rng = np.random.default_rng(config.seed)
+    permutation = rng.permutation(n_train)
+    d_t = np.sort(permutation[: config.target_train_size])
+    d_shadow = np.sort(permutation[config.target_train_size :])
+
+    shadow_order = rng.permutation(d_shadow)
+    d_in = np.sort(shadow_order[: config.shadow_train_size])
+    d_out = np.sort(shadow_order[config.shadow_train_size :])
+
+    forget_order = rng.permutation(d_t)
+    d_f = np.sort(forget_order[: config.forget_size])
+    d_r = np.setdiff1d(d_t, d_f, assume_unique=True)
+
+    return {
+        "D_t": d_t.astype(np.int64),
+        "D_shadow": d_shadow.astype(np.int64),
+        "D_in": d_in.astype(np.int64),
+        "D_out": d_out.astype(np.int64),
+        "D_f": d_f.astype(np.int64),
+        "D_r": d_r.astype(np.int64),
+        "seed": np.asarray(config.seed, dtype=np.int64),
+        "n_train": np.asarray(n_train, dtype=np.int64),
+    }
+
+
+def save_split(path: str | Path, split: dict[str, np.ndarray]) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **split)
+    return path
+
+
+def load_split(path: str | Path) -> dict[str, np.ndarray]:
+    loaded = np.load(path)
+    return {key: loaded[key] for key in loaded.files}
+
+
+def create_design_a_split(n_train: int, config: Config) -> dict[str, np.ndarray]:
+    split = create_design_a_indices(n_train, config)
+    save_split(config.split_path, split)
+    return split
+
+
+def assert_split_invariants(split: dict[str, np.ndarray], n_train: int, config: Config) -> None:
+    d_t = split["D_t"]
+    d_shadow = split["D_shadow"]
+    d_in = split["D_in"]
+    d_out = split["D_out"]
+    d_f = split["D_f"]
+    d_r = split["D_r"]
+
+    if len(d_t) != config.target_train_size:
+        raise AssertionError(f"D_t size {len(d_t)} != {config.target_train_size}")
+    if len(d_shadow) != config.shadow_pool_size:
+        raise AssertionError(f"D_shadow size {len(d_shadow)} != {config.shadow_pool_size}")
+    if len(d_in) != config.shadow_train_size:
+        raise AssertionError(f"D_in size {len(d_in)} != {config.shadow_train_size}")
+    if len(d_out) != config.shadow_out_size:
+        raise AssertionError(f"D_out size {len(d_out)} != {config.shadow_out_size}")
+    if len(d_f) != config.forget_size:
+        raise AssertionError(f"D_f size {len(d_f)} != {config.forget_size}")
+    if len(d_r) != config.target_train_size - config.forget_size:
+        raise AssertionError("D_r size is incorrect")
+
+    if len(np.intersect1d(d_t, d_shadow)) != 0:
+        raise AssertionError("D_t and D_shadow overlap")
+    if len(np.union1d(d_t, d_shadow)) != n_train:
+        raise AssertionError("D_t and D_shadow do not cover the train set")
+    if len(np.intersect1d(d_in, d_out)) != 0:
+        raise AssertionError("D_in and D_out overlap")
+    if not np.array_equal(np.union1d(d_in, d_out), d_shadow):
+        raise AssertionError("D_in and D_out do not partition D_shadow")
+    if len(np.intersect1d(d_f, d_r)) != 0:
+        raise AssertionError("D_f and D_r overlap")
+    if not np.array_equal(np.union1d(d_f, d_r), d_t):
+        raise AssertionError("D_f and D_r do not partition D_t")
+    if not np.isin(d_f, d_t).all():
+        raise AssertionError("D_f is not a subset of D_t")
+    if d_t.min() < 0 or d_shadow.max() >= n_train:
+        raise AssertionError("Split indices are out of range")
+
+
+def create_val_indices(split: dict[str, np.ndarray], seed: int) -> dict[str, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    d_t = split["D_t"]
+    d_r = split["D_r"]
+    d_f = split["D_f"]
+    d_in = split["D_in"]
+
+    n_t_val = int(round(VAL_FRACTION * len(d_t)))
+    if n_t_val <= 0 or n_t_val >= len(d_r):
+        raise ValueError("Target validation size is invalid")
+    r_for_target = rng.permutation(d_r)
+    d_t_val = np.sort(r_for_target[:n_t_val])
+    d_t_train = np.sort(np.setdiff1d(d_t, d_t_val, assume_unique=False))
+
+    n_in_val = int(round(VAL_FRACTION * len(d_in)))
+    in_order = rng.permutation(d_in)
+    d_in_val = np.sort(in_order[:n_in_val])
+    d_in_train = np.sort(in_order[n_in_val:])
+
+    n_r_val = int(round(VAL_FRACTION * len(d_r)))
+    r_order = rng.permutation(d_r)
+    d_r_val = np.sort(r_order[:n_r_val])
+    d_r_train = np.sort(r_order[n_r_val:])
+
+    val_split = {
+        "D_t_train": d_t_train.astype(np.int64),
+        "D_t_val": d_t_val.astype(np.int64),
+        "D_in_train": d_in_train.astype(np.int64),
+        "D_in_val": d_in_val.astype(np.int64),
+        "D_r_train": d_r_train.astype(np.int64),
+        "D_r_val": d_r_val.astype(np.int64),
+        "seed": np.asarray(seed, dtype=np.int64),
+    }
+    assert_val_split_invariants(split, val_split)
+    if not np.isin(d_f, d_t_train).all():
+        raise AssertionError("Forget samples must stay in the M_init training slice")
+    return val_split
+
+
+def save_val_split(path: str | Path, val_split: dict[str, np.ndarray]) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **val_split)
+    return path
+
+
+def load_val_split(path: str | Path) -> dict[str, np.ndarray]:
+    loaded = np.load(path)
+    return {key: loaded[key] for key in loaded.files}
+
+
+def assert_val_split_invariants(
+    split: dict[str, np.ndarray], val_split: dict[str, np.ndarray]
+) -> None:
+    pairs = (
+        ("D_t", "D_t_train", "D_t_val"),
+        ("D_in", "D_in_train", "D_in_val"),
+        ("D_r", "D_r_train", "D_r_val"),
+    )
+    for full_key, train_key, val_key in pairs:
+        full = split[full_key]
+        train_idx = val_split[train_key]
+        val_idx = val_split[val_key]
+        if len(np.intersect1d(train_idx, val_idx)) != 0:
+            raise AssertionError(f"{train_key} and {val_key} overlap")
+        if not np.array_equal(np.union1d(train_idx, val_idx), full):
+            raise AssertionError(f"{train_key} and {val_key} do not partition {full_key}")
+        expected_val = int(round(VAL_FRACTION * len(full)))
+        if len(val_idx) != expected_val:
+            raise AssertionError(f"{val_key} size {len(val_idx)} != {expected_val}")
+    if not np.isin(split["D_f"], val_split["D_t_train"]).all():
+        raise AssertionError("D_f is not fully inside D_t_train")
+    if len(np.intersect1d(split["D_f"], val_split["D_t_val"])) != 0:
+        raise AssertionError("D_f leaked into D_t_val")
+    if not np.isin(val_split["D_t_val"], split["D_r"]).all():
+        raise AssertionError("D_t_val must come from D_r so forget samples stay members")
