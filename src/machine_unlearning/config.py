@@ -65,6 +65,10 @@ class Config:
         return self.splits_dir / f"val_split_seed{self.seed}.npz"
 
     @property
+    def mia_split_path(self) -> Path:
+        return self.splits_dir / f"mia_split_seed{self.seed}.npz"
+
+    @property
     def target_stats_path(self) -> Path:
         return self.stats_dir / "normalization_target.npz"
 

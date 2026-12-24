@@ -139,5 +139,3 @@ def test_target_shows_train_test_gap(summary):
 
 def test_phase5_was_not_started(config, summary):
     assert summary["phase5_started"] is False
-    assert not (config.metrics_dir / "phase5_mia_original.json").exists()
-    assert not (config.checkpoints_dir / "mia_attack.pt").exists()

@@ -1,4 +1,4 @@
-"""Design A train-set splits. Official test data is not used here."""
+"""Design A train-set splits and the Phase 5 MIA test holdout."""
 
 from __future__ import annotations
 
@@ -163,6 +163,48 @@ def save_val_split(path: str | Path, val_split: dict[str, np.ndarray]) -> Path:
 def load_val_split(path: str | Path) -> dict[str, np.ndarray]:
     loaded = np.load(path)
     return {key: loaded[key] for key in loaded.files}
+
+
+def create_mia_indices(n_test: int, config: Config) -> dict[str, np.ndarray]:
+    if config.mia_nonmember_size <= 0 or config.mia_nonmember_size >= n_test:
+        raise ValueError("MIA nonmember size is invalid")
+    rng = np.random.default_rng(config.seed)
+    order = rng.permutation(n_test)
+    d_nonmember = np.sort(order[: config.mia_nonmember_size])
+    d_test_acc = np.sort(order[config.mia_nonmember_size :])
+    return {
+        "D_nonmember_mia": d_nonmember.astype(np.int64),
+        "D_test_acc": d_test_acc.astype(np.int64),
+        "seed": np.asarray(config.seed, dtype=np.int64),
+        "n_test": np.asarray(n_test, dtype=np.int64),
+    }
+
+
+def save_mia_split(path: str | Path, mia_split: dict[str, np.ndarray]) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **mia_split)
+    return path
+
+
+def load_mia_split(path: str | Path) -> dict[str, np.ndarray]:
+    loaded = np.load(path)
+    return {key: loaded[key] for key in loaded.files}
+
+
+def assert_mia_split_invariants(mia_split: dict[str, np.ndarray], n_test: int, config: Config) -> None:
+    d_nonmember = mia_split["D_nonmember_mia"]
+    d_test_acc = mia_split["D_test_acc"]
+    if len(d_nonmember) != config.mia_nonmember_size:
+        raise AssertionError("D_nonmember_mia size is incorrect")
+    if len(d_test_acc) != n_test - config.mia_nonmember_size:
+        raise AssertionError("D_test_acc size is incorrect")
+    if len(np.intersect1d(d_nonmember, d_test_acc)) != 0:
+        raise AssertionError("D_nonmember_mia and D_test_acc overlap")
+    if not np.array_equal(np.union1d(d_nonmember, d_test_acc), np.arange(n_test)):
+        raise AssertionError("MIA split does not cover the official test set")
+    if d_nonmember.min() < 0 or d_test_acc.max() >= n_test:
+        raise AssertionError("MIA split indices are out of range")
 
 
 def assert_val_split_invariants(
