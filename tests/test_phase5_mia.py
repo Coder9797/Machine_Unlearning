@@ -166,7 +166,6 @@ def test_exit_criterion_was_predefined_and_checked(config, summary):
         )
 
 
-def test_phase6_was_not_started(config, summary):
+def test_phase5_summary_records_phase6_not_started_during_phase5(summary):
     assert summary["phase6_started"] is False
-    assert not (config.checkpoints_dir / "unlearned_G.pt").exists()
-    assert not (config.metrics_dir / "phase6_unlearning.json").exists()
+    assert abs(summary["decision_threshold"] - 0.5780748128890991) < 1e-12

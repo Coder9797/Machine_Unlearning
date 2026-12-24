@@ -207,6 +207,90 @@ def assert_mia_split_invariants(mia_split: dict[str, np.ndarray], n_test: int, c
         raise AssertionError("MIA split indices are out of range")
 
 
+UNLEARN_REF_EVAL_SIZE = 500
+RETAIN_CE_FRACTION = 0.01
+
+
+def create_unlearn_indices(
+    split: dict[str, np.ndarray],
+    val_split: dict[str, np.ndarray],
+    seed: int,
+) -> dict[str, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    d_t_val = np.asarray(val_split["D_t_val"], dtype=np.int64)
+    if len(d_t_val) <= UNLEARN_REF_EVAL_SIZE:
+        raise ValueError("D_t_val is too small for unlearning reference splits")
+    ref_order = rng.permutation(d_t_val)
+    d_unlearn_ref_eval = np.sort(ref_order[:UNLEARN_REF_EVAL_SIZE])
+    d_unlearn_ref_train = np.sort(ref_order[UNLEARN_REF_EVAL_SIZE:])
+
+    d_r = np.asarray(split["D_r"], dtype=np.int64)
+    n_retain_ce = max(1, int(round(RETAIN_CE_FRACTION * len(d_r))))
+    d_retain_ce = np.sort(rng.choice(d_r, size=n_retain_ce, replace=False))
+    return {
+        "D_nonmember_unlearn": np.sort(d_t_val).astype(np.int64),
+        "D_unlearn_ref_train": d_unlearn_ref_train.astype(np.int64),
+        "D_unlearn_ref_eval": d_unlearn_ref_eval.astype(np.int64),
+        "D_retain_ce": d_retain_ce.astype(np.int64),
+        "seed": np.asarray(seed, dtype=np.int64),
+        "n_retain_ce": np.asarray(n_retain_ce, dtype=np.int64),
+    }
+
+
+def save_unlearn_split(path: str | Path, unlearn_split: dict[str, np.ndarray]) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **unlearn_split)
+    return path
+
+
+def load_unlearn_split(path: str | Path) -> dict[str, np.ndarray]:
+    loaded = np.load(path)
+    return {key: loaded[key] for key in loaded.files}
+
+
+def assert_unlearn_split_invariants(
+    split: dict[str, np.ndarray],
+    val_split: dict[str, np.ndarray],
+    unlearn_split: dict[str, np.ndarray],
+    mia_split: dict[str, np.ndarray] | None = None,
+) -> None:
+    d_f = split["D_f"]
+    d_r = split["D_r"]
+    d_t_train = val_split["D_t_train"]
+    d_t_val = val_split["D_t_val"]
+    d_nonmember = unlearn_split["D_nonmember_unlearn"]
+    d_ref_train = unlearn_split["D_unlearn_ref_train"]
+    d_ref_eval = unlearn_split["D_unlearn_ref_eval"]
+    d_retain_ce = unlearn_split["D_retain_ce"]
+
+    if not np.array_equal(np.sort(d_nonmember), np.sort(d_t_val)):
+        raise AssertionError("D_nonmember_unlearn must equal D_t_val")
+    if len(np.intersect1d(d_nonmember, d_t_train)) != 0:
+        raise AssertionError("D_nonmember_unlearn overlaps M_init training data")
+    if len(np.intersect1d(d_nonmember, d_f)) != 0:
+        raise AssertionError("D_nonmember_unlearn overlaps D_f")
+    if not np.isin(d_nonmember, d_r).all():
+        raise AssertionError("D_nonmember_unlearn must come from D_r")
+    if len(np.intersect1d(d_ref_train, d_ref_eval)) != 0:
+        raise AssertionError("Unlearn reference train/eval overlap")
+    if not np.array_equal(np.union1d(d_ref_train, d_ref_eval), np.sort(d_t_val)):
+        raise AssertionError("Unlearn reference splits must partition D_t_val")
+    if len(d_ref_eval) != UNLEARN_REF_EVAL_SIZE:
+        raise AssertionError("D_unlearn_ref_eval size is incorrect")
+    if not np.isin(d_retain_ce, d_r).all():
+        raise AssertionError("D_retain_ce must be a subset of D_r")
+    if len(np.intersect1d(d_retain_ce, d_f)) != 0:
+        raise AssertionError("D_retain_ce overlaps D_f")
+    expected_retain = max(1, int(round(RETAIN_CE_FRACTION * len(d_r))))
+    if len(d_retain_ce) != expected_retain:
+        raise AssertionError("D_retain_ce size is incorrect")
+    if mia_split is not None:
+        # Official test indices are a different index space from train.zip.
+        if "D_nonmember_mia" not in mia_split:
+            raise AssertionError("MIA split is missing D_nonmember_mia")
+
+
 def assert_val_split_invariants(
     split: dict[str, np.ndarray], val_split: dict[str, np.ndarray]
 ) -> None:
