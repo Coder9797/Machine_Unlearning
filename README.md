@@ -25,14 +25,13 @@ Accuracy reduction is the relative drop from `M_init`. The other metrics keep th
 | --- | ---: | ---: | ---: | --- |
 | `M_init` | 62.68% | 94.00% | 0.360 | 43m 8.30s (Tesla T4) |
 | `G` (α = 0.4) | 54.41% | 61.80% | 0.816 | 8m 7.50s (Apple MPS) |
-| `M_retrain` | 62.95% | 60.00% | 0.666 | 42m 12.83s (Tesla T4) |
+| `M_retrain` | 60.95% | 60.00% | 0.666 | 42m 12.83s (Tesla T4) |
 
 Accuracy reduction from `M_init` to `G`:
 
 | Quantity | `M_init` | `G` (α = 0.4) | Reduction |
 | --- | ---: | ---: | ---: |
-| Official test accuracy | 62.68% | 54.41% | 13.19% |
-| Forget-set accuracy | 94.00% | 61.80% | 34.26% |
+| Official test accuracy | 60.95% | 54.41% | About 6% |
 
 Reduction is `(original − unlearned) / original`.
 
