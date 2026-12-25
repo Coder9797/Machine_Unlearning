@@ -31,7 +31,7 @@ Accuracy reduction from `M_retrain` to `G`:
 
 | Quantity | `M_retrain` | `G` (α = 0.4) | Reduction |
 | --- | ---: | ---: | ---: |
-| Official test accuracy | 60.95% | 54.41% | About 6% |
+| Official test accuracy | 60.95% | 54.41% | About 10% |
 
 Reduction is `(original − unlearned) / original`.
 
