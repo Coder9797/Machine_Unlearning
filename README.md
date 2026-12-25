@@ -22,7 +22,7 @@ A higher FNR means the attack treats more forget examples as unseen.
 Accuracy reduction is the relative drop from `M_init`. The other metrics keep their original units.
 
 | Model | Test accuracy | FNR | Runtime |
-| --- | ---: | ---: | ---: | --- |
+| --- | ---: | ---: | ---: | 
 | `M_init` | 62.68% | 0.360 | 43m 8.30s (Tesla T4) |
 | `G` (α = 0.4) | 54.41% | 0.816 | 8m 7.50s (Apple MPS) |
 | `M_retrain` | 60.95% | 0.666 | 42m 12.83s (Tesla T4) |
