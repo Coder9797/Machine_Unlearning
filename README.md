@@ -37,6 +37,10 @@ Reduction is `(original − unlearned) / original`.
 
 At α = 0.4, the attack’s FNR rises from 0.360 to 0.816. The retrain baseline has FNR 0.666. Unlearning took 8m 7.50s; retraining the remaining data took 42m 12.83s. Those times were measured on different hardware, Apple MPS and a Tesla T4.
 
+![FNR versus test accuracy across alpha values](docs/figures/phase8_fnr_vs_test_accuracy.png)
+
+![Membership-inference confusion matrix for the unlearned model](docs/figures/phase7_mia_G.png)
+
 ## Setup
 
 ```bash
